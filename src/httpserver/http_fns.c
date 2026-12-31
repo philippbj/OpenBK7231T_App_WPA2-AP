@@ -1586,6 +1586,21 @@ int http_fn_cfg_wifi(http_request_t* request) {
 	// for a test, show password as well...
 	char tmpA[128];
 
+#if ENABLE_WPA_AP
+	// Normal HTTP authentication runs before this handler. REST is unavailable
+	// in safe mode, so only accept the specific AP command on this form.
+	if (request->method == HTTP_POST && !strcmp(request->url, "cfg_wifi?ap=1")) {
+		const char *body = request->bodystart;
+		bool ok = body && request->bodylen > 7 && request->bodylen == request->contentLength
+			&& strlen(body) == (size_t)request->bodylen && !strncmp(body, "WPA_AP ", 7)
+			&& CMD_ExecuteCommandArgs("WPA_AP", body + 7, COMMAND_FLAG_SOURCE_CONSOLE) == CMD_RES_OK;
+		request->responseCode = ok ? 200 : 400;
+		http_setup(request, httpMimeTypeJson);
+		poststr(request, ok ? "{\"saved\":true}" : "{\"saved\":false}");
+		poststr(request, NULL);
+		return 0;
+	}
+#endif
 	http_setup(request, httpMimeTypeHTML);
 	http_html_start(request, "Set Wifi");
 #if ENABLE_WPA_AP
@@ -1604,8 +1619,8 @@ int http_fn_cfg_wifi(http_request_t* request) {
 		"<button>Save WPA2 AP</button><button type='button' id='apOff'>Disable WPA2 AP</button>"
 		"<p id='apResult'></p></form>"
 		"<script>(()=>{const el=id=>document.getElementById(id),msg=el('apResult');"
-		"async function save(cmd){try{const r=await fetch('/api/cmnd',{method:'POST',body:'WPA_AP '+cmd});"
-		"if(!r.ok||!(await r.text()).includes('\"success\":200'))throw Error();"
+		"async function save(cmd){try{const r=await fetch('/cfg_wifi?ap=1',{method:'POST',body:'WPA_AP '+cmd});"
+		"if(!r.ok||!(await r.json()).saved)throw Error();"
 		"el('apKey').value='';msg.textContent='Saved. Restart the device to apply.'}"
 		"catch(e){msg.textContent='Save failed. Check the settings and connection.'}}"
 		"el('apForm').onsubmit=e=>{e.preventDefault();const n=el('apName').value,k=el('apKey').value;"

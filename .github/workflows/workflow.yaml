@@ -48,6 +48,18 @@ jobs:
           (( $(stat -c %s "$ua") + 0x11000 <= 0x12A000 ))
           (( $(stat -c %s "$qio") <= 0x12A000 ))
           (( $(stat -c %s "$rbl") <= 0x1D0000 - 0x20000 - 0x12A000 ))
+          python3 - "$rbl" "$ua" "$qio" <<'PY'
+          import struct, sys
+          from pathlib import Path
+          rbl, ua, qio = (Path(f).read_bytes() for f in sys.argv[1:])
+          raw, packed = struct.unpack_from("<II", rbl, 84)
+          if rbl[:4] != b"RBL\0" or rbl[12:16] != b"app\0" or packed + 96 != len(rbl):
+              sys.exit("Unexpected RBL header or package size")
+          if not 0 < raw <= len(ua) // 34 * 32 or qio[0x11000:] != ua:
+              sys.exit("Application does not match SDK package layout")
+          end = 0x12A000 + ((len(rbl) + 4095) & ~4095)
+          print(f"Raw application {raw} bytes, sector-aligned gap before LittleFS {0x1B0000-end} bytes")
+          PY
           sha256sum "$rbl" "$ua" "$qio" > ../../firmware/SHA256SUMS
           cp "$rbl" "$ua" "$qio" ../../firmware/
 

@@ -50,8 +50,9 @@ static inline const char *WPAAP_Field(const char *p, char *out, size_t capacity)
 }
 
 static inline bool WPAAP_Parse(const char *args, wpaApConfig_t *out) {
-	wpaApConfig_t ap = { 0 };
-	if (!args) return false;
+	wpaApConfig_t ap;
+	if (!args || !out) return false;
+	memset(&ap, 0, sizeof(ap));
 	while (*args == ' ' || *args == '\t') ++args;
 	const char *p = WPAAP_Field(args, ap.ssid, sizeof(ap.ssid));
 	if (!p) return false;

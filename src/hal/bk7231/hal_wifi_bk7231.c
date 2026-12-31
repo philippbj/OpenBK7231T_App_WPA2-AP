@@ -456,7 +456,7 @@ void HAL_DisconnectFromWifi()
 int HAL_StartWPAAP(const wpaApConfig_t *ap)
 {
 	network_InitTypeDef_st net = { 0 };
-	network_InitTypeDef_ap_st actual = { 0 };
+	network_InitTypeDef_ap_st actual;
 	if (!ap || !WPAAP_Valid(ap) || sta_ip_is_start() || uap_ip_is_start())
 		return -1;
 
@@ -474,6 +474,7 @@ int HAL_StartWPAAP(const wpaApConfig_t *ap)
 	if (bk_wlan_start_ap(&net) != 0)
 		return -1;
 
+	memset(&actual, 0, sizeof(actual));
 	bk_wlan_ap_para_info_get(&actual);
 	if (actual.security != SECURITY_TYPE_WPA2_AES || !actual.dhcp_mode
 		|| actual.channel != ap->channel
