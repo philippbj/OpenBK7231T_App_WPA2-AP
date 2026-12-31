@@ -1,6 +1,9 @@
 #ifndef __NEW_PINS_H__
 #define __NEW_PINS_H__
 #include "new_common.h"
+#if ENABLE_WPA_AP
+#include "wpa_ap.h"
+#endif
 #include "hal/hal_wifi.h"
 
 #define test12321321  321321321
@@ -1761,7 +1764,12 @@ typedef struct mainConfig_s {
 	byte disable_web_server;
 	// unused at offset:
 	//   0x00000CBC (3260 decimal)
+#if ENABLE_WPA_AP
+	char unused[324 - sizeof(wpaApConfig_t)];
+	wpaApConfig_t wpaAp;
+#else
 	char unused[324];
+#endif
 	// total struct size:
 	//   0x0E00 (= 3584 bytes)
 } mainConfig_t;
@@ -1769,6 +1777,11 @@ typedef struct mainConfig_s {
 // one sector is 4096 so it we still have some expand possibility
 #define MAGIC_CONFIG_SIZE_V3		2016
 #define MAGIC_CONFIG_SIZE_V4		3584
+#if ENABLE_WPA_AP
+typedef char wpaApConfigSizeCheck[sizeof(mainConfig_t) == MAGIC_CONFIG_SIZE_V4 ? 1 : -1];
+bool Main_WPAAPSelected(void);
+int HAL_StartWPAAP(const wpaApConfig_t *ap);
+#endif
 
 extern mainConfig_t g_cfg;
 

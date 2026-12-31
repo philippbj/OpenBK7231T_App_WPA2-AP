@@ -450,6 +450,44 @@ void HAL_DisconnectFromWifi()
     bk_wlan_stop(STATION);
 }
 
+#if ENABLE_WPA_AP
+// Adapted from MaxineMuster's OpenBeken PR #1927 for the legacy N SDK.
+// bk_wlan_start() discards the AP startup result. Call its AP path directly.
+int HAL_StartWPAAP(const wpaApConfig_t *ap)
+{
+	network_InitTypeDef_st net = { 0 };
+	network_InitTypeDef_ap_st actual = { 0 };
+	if (!ap || !WPAAP_Valid(ap) || sta_ip_is_start() || uap_ip_is_start())
+		return -1;
+
+	// The SDK selects SECURITY_TYPE_NONE below 8 bytes, WPA2_AES otherwise.
+	memcpy(net.wifi_ssid, ap->ssid, sizeof(ap->ssid));
+	memcpy(net.wifi_key, ap->key, sizeof(ap->key));
+	net.wifi_mode = SOFT_AP;
+	net.dhcp_mode = DHCP_SERVER;
+	strcpy(net.local_ip_addr, "192.168.4.1");
+	strcpy(net.gateway_ip_addr, "192.168.4.1");
+	strcpy(net.dns_server_ip_addr, "192.168.4.1");
+	strcpy(net.net_mask, "255.255.255.0");
+	net.wifi_retry_interval = 100;
+	bk_wlan_ap_set_default_channel(ap->channel);
+	if (bk_wlan_start_ap(&net) != 0)
+		return -1;
+
+	bk_wlan_ap_para_info_get(&actual);
+	if (actual.security != SECURITY_TYPE_WPA2_AES || !actual.dhcp_mode
+		|| actual.channel != ap->channel
+		|| memcmp(actual.wifi_ssid, ap->ssid, sizeof(actual.wifi_ssid))
+		|| memcmp(actual.wifi_key, ap->key, sizeof(actual.wifi_key))
+		|| strncmp(actual.local_ip_addr, net.local_ip_addr, sizeof(actual.local_ip_addr))) {
+		bk_wlan_stop(SOFT_AP);
+		return -1;
+	}
+	g_bOpenAccessPointMode = 1;
+	return 0;
+}
+#endif
+
 int HAL_SetupWiFiOpenAccessPoint(const char* ssid)
 {
 #define APP_DRONE_DEF_NET_IP        "192.168.4.1"
@@ -482,7 +520,8 @@ int HAL_SetupWiFiOpenAccessPoint(const char* ssid)
 	ap_info.chann = APP_DRONE_DEF_CHANNEL;
 	ap_info.cipher_suite = 0;
 	//memcpy(ap_info.ssid.array, APP_DRONE_DEF_SSID, strlen(APP_DRONE_DEF_SSID));
-	memcpy(ap_info.ssid.array, ssid, strlen(ssid));
+	if (!ssid) return -1;
+	memcpy(ap_info.ssid.array, ssid, strlen(ssid) > 32 ? 32 : strlen(ssid));
 
 	ap_info.key_len = 0;
 	memset(&ap_info.key, 0, 65);
@@ -492,7 +531,7 @@ int HAL_SetupWiFiOpenAccessPoint(const char* ssid)
 
 	//int len = strlen((char*)ap_info.ssid.array);
 
-	os_strncpy((char*)wNetConfig.wifi_ssid, (char*)ap_info.ssid.array, sizeof(wNetConfig.wifi_ssid));
+	memcpy(wNetConfig.wifi_ssid, ap_info.ssid.array, 32);
 	os_strncpy((char*)wNetConfig.wifi_key, (char*)ap_info.key, sizeof(wNetConfig.wifi_key));
 
 	wNetConfig.wifi_mode = SOFT_AP;
@@ -511,7 +550,7 @@ int HAL_SetupWiFiOpenAccessPoint(const char* ssid)
 
 	if (1)
 	{
-		ADDLOGF_INFO("ssid:%s key:%s mode:%d", wNetConfig.wifi_ssid, wNetConfig.wifi_key, wNetConfig.wifi_mode);
+		ADDLOGF_INFO("ssid:%s mode:%d", wNetConfig.wifi_ssid, wNetConfig.wifi_mode);
 	}
 	//{
 	//	IPStatusTypedef ipStatus;

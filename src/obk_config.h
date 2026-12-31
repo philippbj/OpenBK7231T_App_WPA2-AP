@@ -329,6 +329,9 @@
 #define ENABLE_DRIVER_RTC						1
 #endif
 #if PLATFORM_BK7231N && !PLATFORM_BEKEN_NEW
+#ifndef ENABLE_WPA_AP
+#define ENABLE_WPA_AP 1
+#endif
 #ifndef ENABLE_LFS_WELCOME
 #define ENABLE_LFS_WELCOME 1
 #endif

@@ -480,6 +480,12 @@ void addLogAdv(int level, int feature, const char* fmt, ...)
 	//vsnprintf2(t, (LOGGING_BUFFER_SIZE - (3 + t - tmp)), fmt, argList);
 	vsnprintf(t, (LOGGING_BUFFER_SIZE - (3 + t - tmp)), fmt, argList);
 	va_end(argList);
+#if ENABLE_WPA_AP
+	// Console, REST and script diagnostics may echo a complete command line.
+	// Strip the arguments before forwarding to any log sink.
+	char *secret = wal_stristr(t, "WPA_AP");
+	if (secret) secret[6] = 0;
+#endif
 	if (tmp[strlen(tmp) - 1] == '\n') tmp[strlen(tmp) - 1] = '\0';
 	if (tmp[strlen(tmp) - 1] == '\r') tmp[strlen(tmp) - 1] = '\0';
 

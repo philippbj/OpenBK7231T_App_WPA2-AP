@@ -738,6 +738,10 @@ static commandResult_t CMD_SetStartValue(const void* context, const char* cmd, c
 	return CMD_RES_OK;
 }
 static commandResult_t CMD_OpenAP(const void* context, const char* cmd, const char* args, int cmdFlags) {
+#if ENABLE_WPA_AP
+	if (Main_WPAAPSelected() || WPAAP_Enabled(&g_cfg.wpaAp))
+		return CMD_RES_ERROR;
+#endif
 
 	g_openAP = 5;
 

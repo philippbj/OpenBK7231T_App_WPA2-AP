@@ -17,6 +17,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Test WPA_AP parsing and validation
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror .github/test_wpa_ap.c -o /tmp/test_wpa_ap
+          /tmp/test_wpa_ap
+
       - name: Build default firmware with release Makefile and SDK
         shell: bash
         run: |

@@ -962,6 +962,13 @@ int http_fn_index(http_request_t* request) {
 		}
 	}
 #endif
+#if ENABLE_WPA_AP
+	if (Main_WPAAPSelected()) {
+		poststr(request, Main_IsOpenAccessPointMode()
+			? "<h5>WPA2-PSK access point (CCMP) &middot; 192.168.4.1</h5>"
+			: "<h5>WPA2 access point failed to start</h5>");
+	}
+#endif
 	if (Main_HasWiFiConnected())
 	{
 		int rssi = HAL_GetWifiStrength();
@@ -1581,6 +1588,32 @@ int http_fn_cfg_wifi(http_request_t* request) {
 
 	http_setup(request, httpMimeTypeHTML);
 	http_html_start(request, "Set Wifi");
+#if ENABLE_WPA_AP
+	poststr_h2(request, "Standalone WPA2 access point");
+	poststr(request, WPAAP_Enabled(&g_cfg.wpaAp)
+		? "<p>Enabled for next normal boot. This takes priority over station settings.</p>"
+		: "<p>Disabled for next normal boot.</p>");
+	// Use the authenticated command POST. Keep the key out of HTML and URL history.
+	poststr(request,
+		"<form id='apForm' autocomplete='off'>"
+		"<label>SSID (1-32 bytes)<input id='apName' maxlength='32' required></label>"
+		"<label>Passphrase (8-63 printable ASCII characters)<input type='password' id='apKey' "
+		"minlength='8' maxlength='63' autocomplete='new-password' required></label>"
+		"<label>Channel<input type='number' id='apCh' min='1' max='13' value='6' required></label>"
+		"<p>Spaces are allowed. Double quotes are reserved. Use a permitted local channel.</p>"
+		"<button>Save WPA2 AP</button><button type='button' id='apOff'>Disable WPA2 AP</button>"
+		"<p id='apResult'></p></form>"
+		"<script>(()=>{const el=id=>document.getElementById(id),msg=el('apResult');"
+		"async function save(cmd){try{const r=await fetch('/api/cmnd',{method:'POST',body:'WPA_AP '+cmd});"
+		"if(!r.ok||!(await r.text()).includes('\"success\":200'))throw Error();"
+		"el('apKey').value='';msg.textContent='Saved. Restart the device to apply.'}"
+		"catch(e){msg.textContent='Save failed. Check the settings and connection.'}}"
+		"el('apForm').onsubmit=e=>{e.preventDefault();const n=el('apName').value,k=el('apKey').value;"
+		"if(n.includes('\"')||k.includes('\"')){msg.textContent='Remove double quotes.';return;}"
+		"save('\"'+n+'\" \"'+k+'\" '+el('apCh').value)};"
+		"el('apOff').onclick=()=>{if(confirm('Use saved station settings after restart? An empty SSID opens an unsecured AP.'))save('off')};"
+		"})()</script>");
+#endif
 	/*bChanged = 0;
 	if(http_getArg(recvbuf,"ssid",tmpA,sizeof(tmpA))) {
 		CFG_SetWiFiSSID(tmpA);
@@ -2077,6 +2110,9 @@ int http_fn_cmd_tool(http_request_t* request) {
 		hprintf255(request, "<h3>%s</h3>", resStr);
 		poststr(request, "<br>");
 	}
+#if ENABLE_WPA_AP
+	if (commandLen && wal_stristr(tmpA, "WPA_AP")) tmpA[0] = 0;
+#endif
 	add_label_text_field(request, "Command", "cmd", tmpA, "<form action=\"/cmd_tool\">");
 	poststr(request, SUBMIT_AND_END_FORM);
 

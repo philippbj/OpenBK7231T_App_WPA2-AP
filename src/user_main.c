@@ -83,6 +83,26 @@ static int g_reset = 0;
 static int g_bHasWiFiConnected = 0;
 // is Open Access point or a client?
 static int g_bOpenAccessPointMode = 0;
+#if ENABLE_WPA_AP
+// Latched at boot. Saving a new profile never changes role mid-request.
+static bool wpaApSelected;
+bool Main_WPAAPSelected(void) {
+	return wpaApSelected;
+}
+
+static commandResult_t CMD_WPA_AP(const void *ctx, const char *cmd, const char *args, int flags) {
+	wpaApConfig_t next;
+	if (!WPAAP_Parse(args, &next))
+		return CMD_RES_BAD_ARGUMENT;
+	if (memcmp(&next, &g_cfg.wpaAp, sizeof(next)) != 0) {
+		g_cfg.wpaAp = next;
+		CFG_MarkAsDirty();
+		CFG_Save_IfThereArePendingChanges();
+	}
+	ADDLOG_INFO(LOG_FEATURE_MAIN, "AP settings saved. Restart to apply.");
+	return CMD_RES_OK;
+}
+#endif
 // in safe mode, user can press a button to enter the unsafe one
 static int g_doUnsafeInitIn = 0;
 int g_bootFailures = 0;
@@ -503,6 +523,10 @@ const char* CFG_GetWiFiPassX() {
 
 void Main_OnWiFiStatusChange(int code)
 {
+#if ENABLE_WPA_AP
+	// A SoftAP client joining/leaving does not change station connectivity.
+	if (wpaApSelected) return;
+#endif
 	// careful what you do in here.
 	// e.g. creata socket?  probably not....
 	switch (code)
@@ -687,6 +711,9 @@ void Main_ScheduleHomeAssistantDiscovery(int seconds) {
 
 void Main_ConnectToWiFiNow() {
 	const char* wifi_ssid, * wifi_pass;
+#if ENABLE_WPA_AP
+	if (wpaApSelected) return;
+#endif
 
 	g_bOpenAccessPointMode = 0;
 	CheckForSSID12_Switch();
@@ -1004,6 +1031,13 @@ void Main_OnEverySecond()
 		else {
 			ADDLOGF_INFO("HA discovery is scheduled, but MQTT connection is not present yet");
 		}
+	}
+#endif
+#if ENABLE_WPA_AP
+	// Drivers can request an open AP independently of the OpenAP command.
+	if (wpaApSelected) {
+		g_openAP = 0;
+		g_connectToWiFi = 0;
 	}
 #endif
 	if (g_openAP)
@@ -1530,6 +1564,10 @@ void Main_Init_Before_Delay()
 		ADDLOGF_INFO("###### safe mode activated - boot failures %d", g_bootFailures);
 	}
 	CFG_InitAndLoad();
+#if ENABLE_WPA_AP
+	// Also register in safe mode, where normal scripts and CMD_Init_Early are skipped.
+	CMD_RegisterCommand("WPA_AP", CMD_WPA_AP, NULL);
+#endif
 
 #if ENABLE_DRIVER_XIAOMI_COMPACT4
 	// Keep motor hardware inert before normal driver startup and throughout safe mode.
@@ -1606,6 +1644,19 @@ void Main_Init_After_Delay()
 	HAL_Configure_WDT();
 #endif
 
+#if ENABLE_WPA_AP
+	wpaApSelected = !bSafeMode && WPAAP_Enabled(&g_cfg.wpaAp);
+	if (wpaApSelected) {
+		g_openAP = g_connectToWiFi = 0;
+		if (HAL_StartWPAAP(&g_cfg.wpaAp) == 0) {
+			g_bOpenAccessPointMode = 1;
+			g_wifi_channel = g_cfg.wpaAp.channel;
+			ADDLOGF_INFO("WPA2-PSK AP running at 192.168.4.1 on channel %d", g_wifi_channel);
+		} else {
+			ADDLOGF_ERROR("Protected AP failed. No open fallback. Use safe mode.");
+		}
+	} else
+#endif
 	if ((*wifi_ssid == 0))
 	{
 		// start AP mode in 5 seconds
