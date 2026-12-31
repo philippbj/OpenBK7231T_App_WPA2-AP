@@ -1,5 +1,8 @@
 #include "../new_common.h"
 #include "http_fns.h"
+#if ENABLE_LFS_WELCOME && ENABLE_LITTLEFS
+#include "../littlefs/our_lfs.h"
+#endif
 #include "../new_pins.h"
 #include "../new_cfg.h"
 #include "../hal/hal_ota.h"
@@ -107,7 +110,17 @@ unsigned char hexbyte(const char* hex) {
 }
 
 int http_fn_empty_url(http_request_t* request) {
-	poststr(request, "HTTP/1.1 302 OK\nLocation: /index\nConnection: close\n\n");
+#if ENABLE_LFS_WELCOME && ENABLE_LITTLEFS
+	// Only inspect an already mounted filesystem. Never create or repair it here.
+	struct lfs_info info;
+	if (!bSafeMode && lfs_present() && lfs_stat(&lfs, "index.html", &info) == 0
+		&& info.type == LFS_TYPE_REG) {
+		poststr(request, "HTTP/1.1 302 Found\r\nLocation: /api/lfs/index.html\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n");
+	} else
+#endif
+	{
+		poststr(request, "HTTP/1.1 302 OK\nLocation: /index\nConnection: close\n\n");
+	}
 	poststr(request, NULL);
 	return 0;
 }
